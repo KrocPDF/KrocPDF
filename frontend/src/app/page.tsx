@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,8 +17,8 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { toolCards, type ToolCardConfig } from '@/lib/seoConfigs';
+import { setPendingDroppedFiles } from '@/lib/droppedFilesStore';
 import { InteractiveGridCanvas } from '@/components/InteractiveGridCanvas';
-import { CompanyMarquee } from '@/components/CompanyMarquee';
 import { FeatureTiles } from '@/components/FeatureTiles';
 import { KrocCrunchDemo } from '@/components/KrocCrunchDemo';
 
@@ -37,28 +37,38 @@ export default function HomePage() {
   const [notifyEmail, setNotifyEmail] = useState('');
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const [notifySubmitted, setNotifySubmitted] = useState<Set<string>>(new Set());
+  const heroFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleHeroDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setDragActive(false);
-
-    const files = Array.from(e.dataTransfer.files).filter(
-      f => f.type === 'image/jpeg' || f.type === 'image/png' || f.type === 'image/webp' || f.type === 'application/pdf'
+  const routeWithFiles = useCallback((rawFiles: File[]) => {
+    const files = rawFiles.filter(
+      f =>
+        f.type === 'image/jpeg' ||
+        f.type === 'image/png' ||
+        f.type === 'image/webp' ||
+        f.type === 'application/pdf' ||
+        /\.(jpe?g|png|webp|pdf)$/i.test(f.name)
     );
 
     if (files.length === 0) return;
 
-    // Detect file type and route to the right tool
-    const hasPdf = files.some(f => f.type === 'application/pdf');
+    setPendingDroppedFiles(files);
+
+    const hasPdf = files.some(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
     if (hasPdf) {
       router.push('/merge-pdf');
       return;
     }
-    
-    const hasPng = files.some(f => f.type === 'image/png');
+
+    const hasPng = files.some(f => f.type === 'image/png' || f.name.toLowerCase().endsWith('.png'));
     const targetTool = hasPng ? 'png-to-pdf' : 'jpg-to-pdf';
     router.push(`/${targetTool}`);
   }, [router]);
+
+  const handleHeroDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setDragActive(false);
+    routeWithFiles(Array.from(e.dataTransfer.files));
+  }, [routeWithFiles]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -90,8 +100,8 @@ export default function HomePage() {
           </h1>
           
           <p className="text-base sm:text-xl text-zinc-400 max-w-4xl mx-auto mb-10 leading-relaxed font-normal">
-            Convert, merge, and organize your documents in seconds — right on your device. Your files never leave your computer, with zero tracking and no watermarks.{' '}
-            <span className="text-zinc-200 font-medium">100% private, free, and secure.</span>
+            Convert, merge, and organize your documents in seconds — right on your device. Your files never leave your computer, with no cookies, no file data collected, and no watermarks.{' '}
+            <span className="text-zinc-200 font-medium">100% private, free, and open source.</span>
           </p>
 
           {/* Expansive Hero Drop Zone CTA (Edge-to-Edge) */}
@@ -99,15 +109,16 @@ export default function HomePage() {
             onDrop={handleHeroDrop}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a, label, input')) return;
+              heroFileInputRef.current?.click();
+            }}
             className={clsx(
               "relative max-w-5xl xl:max-w-6xl w-full mx-auto border border-dashed rounded-3xl p-6 sm:p-12 lg:p-14 transition-all duration-300 cursor-pointer group shadow-2xl glass-card scale-border-beam scale-crosshair scale-crosshair-tl scale-crosshair-tr scale-crosshair-bl scale-crosshair-br",
               dragActive
                 ? "border-zinc-100 bg-zinc-900/95 scale-[1.01] shadow-[0_0_50px_rgba(255,255,255,0.15)] ring-2 ring-white/20"
                 : "border-zinc-800 hover:border-zinc-600 bg-zinc-950/80 hover:bg-zinc-900/60 pulse-glow-box"
             )}
-            role="button"
-            tabIndex={0}
-            aria-label="Drop files here to start converting, or click to browse tools"
           >
             <div className="flex flex-col items-center space-y-6">
               <div className={clsx(
@@ -116,7 +127,7 @@ export default function HomePage() {
                   ? "bg-zinc-100 text-zinc-950 border-white scale-110"
                   : "bg-zinc-900 border-zinc-700/80 text-zinc-300 group-hover:text-white group-hover:border-zinc-500 group-hover:scale-105 animate-float"
               )}>
-                <UploadCloud className="w-10 h-10" />
+                <UploadCloud className="w-10 h-10" aria-hidden="true" />
               </div>
               
               <div className="space-y-2">
@@ -124,7 +135,7 @@ export default function HomePage() {
                   {dragActive ? 'Release to Convert Instantly' : 'Drag & Drop Any Images or PDFs Here'}
                 </p>
                 <p className="text-sm sm:text-base text-zinc-400 max-w-lg mx-auto">
-                  Auto-detects JPG, PNG, WebP, or PDF and launches the optimal conversion engine
+                  Auto-detects JPG, PNG, WebP, or PDF and opens the matching tool with your files ready
                 </p>
               </div>
 
@@ -133,31 +144,41 @@ export default function HomePage() {
                 {['.JPG', '.PNG', '.JPEG', '.WEBP', '.PDF'].map((ext) => (
                   <span
                     key={ext}
-                    className="px-3 py-1.5 rounded-lg text-xs font-mono font-medium bg-zinc-900/90 border border-zinc-800 text-zinc-400 group-hover:border-zinc-700 group-hover:text-zinc-300 transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-xs font-mono font-medium bg-zinc-900/90 border border-zinc-800 text-zinc-300 group-hover:border-zinc-700 transition-colors"
                   >
                     {ext}
                   </span>
                 ))}
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                <label className="inline-flex items-center px-8 py-3.5 text-sm sm:text-base font-semibold bg-zinc-100 text-zinc-950 rounded-xl hover:bg-white transition-all shadow-xl hover:shadow-2xl hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-within:ring-2 focus-within:ring-white focus-within:ring-offset-2 focus-within:ring-offset-zinc-950">
+                  Select Files to Convert
+                  <input
+                    ref={heroFileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/jpeg, image/png, image/webp, application/pdf"
+                    className="sr-only"
+                    onChange={(e) => {
+                      if (!e.target.files) return;
+                      routeWithFiles(Array.from(e.target.files));
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
                 <Link
                   href="/jpg-to-pdf"
-                  className="inline-flex items-center px-8 py-3.5 text-sm sm:text-base font-semibold bg-zinc-100 text-zinc-950 rounded-xl hover:bg-white transition-all shadow-xl hover:shadow-2xl hover:scale-[1.02] active:scale-[0.98]"
+                  className="inline-flex items-center px-6 py-3.5 text-sm sm:text-base font-medium bg-zinc-900/90 text-zinc-200 border border-zinc-700 rounded-xl hover:bg-zinc-800 hover:text-white transition-all"
                 >
-                  Start Converting Now
-                  <ArrowRight className="w-5 h-5 ml-2" />
+                  Open JPG to PDF
+                  <ArrowRight className="w-5 h-5 ml-2" aria-hidden="true" />
                 </Link>
               </div>
             </div>
           </div>
         </div>
       </section>
-
-      {/* ============================================
-          Company / Ecosystem Rotating Marquee (Left to Right, Transparent)
-          ============================================ */}
-      <CompanyMarquee />
 
       {/* ============================================
           Tool Cards Grid (Edge-to-Edge 6-Column Layout)

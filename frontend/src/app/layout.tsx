@@ -18,8 +18,19 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "KrocPDF — Every Document Tool You Need",
-  description: "Privacy-first document conversion platform. Convert JPG, PNG, JPEG images to PDF instantly. 100% secure, local in-browser conversion or fast cloud processing. Free, open source, no watermarks.",
+  description: "Privacy-first document conversion platform. Convert JPG, PNG, JPEG, and WebP images to PDF locally on your device. Free, open source, no watermarks.",
   metadataBase: new URL('https://krocpdf.app'),
+  openGraph: {
+    title: "KrocPDF — Private On-Device Document Conversion",
+    description: "Convert images to PDF, merge, compress, and extract PDF pages directly in your browser. Files stay on your device.",
+    type: "website",
+    siteName: "KrocPDF",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "KrocPDF — Private On-Device Document Conversion",
+    description: "Convert images to PDF, merge, compress, and extract PDF pages directly in your browser.",
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },

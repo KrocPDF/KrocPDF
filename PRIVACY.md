@@ -1,88 +1,51 @@
 # Privacy Policy & Data Protection Charter
 
-**Effective Date**: November 2026  
+**Effective Date**: September 6, 2026 (Updated January 2, 2027)  
 **Product**: KrocPDF ([krocpdf.app](https://krocpdf.app) / [jpg-to-pdf-zeta.vercel.app](https://jpg-to-pdf-zeta.vercel.app))  
-**License**: MIT Open Source
+**Repository**: [github.com/KrocPDF/KrocPDF](https://github.com/KrocPDF/KrocPDF)
 
 ---
 
-## 1. Executive Summary: The Privacy-First Guarantee
+## 1. Our Core Privacy Guarantee
 
-Unlike traditional online PDF converters that require users to upload sensitive files to opaque servers, **KrocPDF is engineered with an in-browser client-first architecture**:
+KrocPDF was created to provide a genuinely private alternative to document converters that quietly upload user files or sell metadata.
 
-- **0 Bytes Uploaded in Local Mode**: When you convert JPG, PNG, or JPEG files in your browser, the conversion engine runs entirely inside client-side WebAssembly (WASM). Your documents never leave your machine or touch a server.
-- **Strict Ephemeral Cloud Processing**: When Cloud Batch Mode is explicitly chosen for massive multi-gigabyte queues, files are transferred directly via short-lived presigned URLs and permanently deleted after processing.
-- **Zero Document Retention**: We never store, inspect, monetize, or train machine learning models on your documents.
-
----
-
-## 2. Technical Data Flow & Architecture
-
-### 2.1 In-Browser Mode (WASM & Canvas)
-1. **Local Processing**: Images dropped into the conversion widget are loaded into your browser's private memory sandbox via standard HTML5 `FileReader` and WebAssembly (`pdf-lib`, `fflate`).
-2. **Immediate Memory Revocation**: Blob URLs generated for PDF previews and downloads are explicitly revoked (`URL.revokeObjectURL`) upon component unmount or task completion.
-3. **Network Telemetry**: Exactly **0 bytes** of image or PDF payloads are transmitted over HTTP/HTTPS or WebSockets.
-
-### 2.2 Cloud Worker Mode (High-Throughput Batch Processing)
-When handling large-scale multi-file operations that exceed local device resources:
-1. **Presigned Direct Upload**: Client uploads binary buffers directly to encrypted S3-compatible object storage (Cloudflare R2) via time-limited presigned PUT URLs (valid for 15 minutes).
-2. **Worker Assembly**: High-throughput Go worker services (`pdfcpu`, `govips`) stream data from object storage, compile the PDF, and upload the final compiled document.
-3. **Automated 24-Hour Expiration**: All temporary upload buffers and generated PDFs are automatically and permanently purged via bucket lifecycle policies within 24 hours. Users can also trigger immediate deletion via the UI.
+- **0 Bytes Uploaded in Local Mode (Default)**: All tools run locally inside your browser using client-side JavaScript, HTML5 Canvas, and Web Workers (`pdf-lib`, `pdfjs-dist`, `fflate`). Large phone photos are processed or downscaled directly on your device and never automatically switched to a server.
+- **Explicit Opt-In Server Processing**: Server upload is never triggered automatically. It only runs if you explicitly choose "Upload to server" and check the upload confirmation box. Uploaded files are transferred via short-lived presigned URLs and automatically purged within 1 hour.
 
 ---
 
-## 3. Telemetry & Analytics
+## 2. How Your Data Is Handled
 
-To ensure high availability and monitor performance regressions:
+### 2.1 Files & Document Processing
+1. **Local Processing (Default)**: Files dropped into the conversion widget are loaded into your browser's private memory sandbox. No file names, sizes, or contents leave your computer.
+2. **Optional Server Processing (Opt-In)**:
+   - Your browser requests a short-lived presigned S3/R2 `PUT` URL from the NestJS API gateway (`backend-api`).
+   - Your document is uploaded directly to temporary object storage and processed by an isolated stateless worker (`worker-service`).
+   - All temporary upload buffers and generated outputs are automatically purged within **1 hour** (or immediately via the UI delete button).
 
-- **Vercel Web Analytics**:
-  - We use `@vercel/analytics` to measure aggregate traffic (page views, country of origin, browser family).
-  - **No Personal Identifiable Information (PII)** is collected.
-  - **No cookies** are placed on your machine.
-  - No file names, file contents, or document metadata are ever accessible or logged by analytics.
-
-- **Server Logs**:
-  - API Gateway logs contain only standard HTTP request paths (`POST /api/convert`), HTTP status codes, and anonymized response durations.
-  - No document contents or image thumbnails are ever written to server disk or persistent logging tables.
-
----
-
-## 4. Third-Party Subprocessors
-
-KrocPDF utilizes modern cloud infrastructure providers strictly for hosting and temporary storage:
-
-| Subprocessor | Purpose | Data Transferred | Retention Period |
-| :--- | :--- | :--- | :--- |
-| **Vercel Inc.** | Static Frontend Hosting & Edge CDN | Anonymized HTTP requests | Ephemeral request lifecycle |
-| **Cloudflare Inc.** (R2) | Temporary S3 Object Storage (Cloud Mode only) | Encrypted user document buffers | Hard purge after 24 hours |
-| **Neon / Supabase** | PostgreSQL Job State Indexing | Job status IDs and timestamps | Deleted with job expiration |
+### 2.2 Analytics & Logs
+- **No Cookies & No File Data Collected**: KrocPDF uses cookie-free Vercel Web Analytics to record aggregate page views and anonymous conversion success/failure counts (tool slug and engine choice only — never file names, file sizes, or contents).
+- **Issue Reports**: Submitting `/report-issue` sends your reply email, subject, and message strictly for responding to your support request.
 
 ---
 
-## 5. Regulatory Compliance
+## 3. Third-Party Subprocessors (Opt-In Server Mode & Hosting)
 
-### 5.1 GDPR & UK GDPR (European Economic Area)
-- Under GDPR Article 6, local processing requires zero legal basis because data never transfers from the data subject's device.
-- For Cloud Worker processing, data is processed solely under the performance of contract (fulfilling document conversion) and immediately deleted.
-
-### 5.2 CCPA / CPRA (California Residents)
-- We do not sell or share personal information.
-- We do not retain consumer personal information across sessions.
-
-### 5.3 HIPAA Readiness
-- Because In-Browser WASM Mode operates completely within the client's local memory, medical scans, patient intake forms, and confidential records can be converted without triggering third-party Business Associate Agreements (BAAs).
+| Provider | Role | Data Shared | Retention |
+|---|---|---|---|
+| **Vercel Inc.** | Frontend Edge Hosting & Cookie-free Analytics | Standard HTTP request headers, anonymous page/tool events | Ephemeral |
+| **Cloudflare Inc.** (R2) | Temporary Object Storage (Opt-In Server Mode only) | Encrypted user document buffers | Hard purge within 1 hour |
+| **Resend** | Transactional Email (Issue Reports only) | Reply email, subject, and report message | Delivery logs only |
 
 ---
 
-## 6. Open-Source Verification
+## 4. Open Source Verification
 
-Privacy claims can be independently audited. KrocPDF's source code is publicly accessible on GitHub:
-- [Frontend WASM Implementation (`localConverter.ts`)](https://github.com/KrocPDF/KrocPDF/blob/main/frontend/src/lib/localConverter.ts)
-- [Zero-Telemetry Verification Test Suite](https://github.com/KrocPDF/KrocPDF/tree/main/frontend/src/lib)
+KrocPDF is 100% open source under the MIT License. Anyone can inspect the client-side execution engine in [`frontend/src/lib/localConverter.ts`](./frontend/src/lib/localConverter.ts) and verify via browser DevTools that local conversions make zero upload requests.
 
 ---
 
-## 7. Contact & Privacy Inquiries
+## 5. Contact & Privacy Inquiries
 
-For inquiries, vulnerability disclosures, or privacy audits, contact the project maintainers via [GitHub Discussions](https://github.com/KrocPDF/KrocPDF/discussions) or security email `security@krocpdf.app`.
-
+For inquiries, vulnerability disclosures, or privacy audits, contact the project maintainers via [GitHub Discussions](https://github.com/KrocPDF/KrocPDF/discussions) or email `security@krocpdf.app`.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
   Sparkles,
@@ -71,8 +71,14 @@ function ScanPreviewModalContent({
   const [enhancedDataUrl, setEnhancedDataUrl] = useState<string>('');
   const [currentEnhancedBlob, setCurrentEnhancedBlob] = useState<Blob | null>(null);
   const [sliderPosition, setSliderPosition] = useState<number>(50);
-
   const activeImage = images[activeIndex];
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      dialogRef.current?.focus();
+    }
+  }, [isOpen]);
 
   const [options, setOptions] = useState<FilterOptions>(
     images[initialIndex]?.filterOptions ||
@@ -213,8 +219,17 @@ function ScanPreviewModalContent({
   if (!isOpen || images.length === 0 || !activeImage) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-6xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="scanner-dialog-title"
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative w-full max-w-6xl bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] outline-none"
+      >
         
         {/* Header with Multi-Page Navigation */}
         <div className="flex items-center justify-between px-6 py-3.5 border-b border-zinc-800 bg-zinc-900/80">
@@ -224,7 +239,7 @@ function ScanPreviewModalContent({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-white text-base sm:text-lg">
+                <h3 id="scanner-dialog-title" className="font-semibold text-white text-base sm:text-lg">
                   Document Scanner Editor
                 </h3>
                 <span className="px-2 py-0.5 bg-zinc-800 border border-zinc-700 text-zinc-300 text-xs font-mono font-medium rounded-md">
@@ -259,7 +274,9 @@ function ScanPreviewModalContent({
               <ChevronRight className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close scanner editor"
               className="p-2 text-zinc-400 hover:text-white rounded-xl hover:bg-zinc-800 transition ml-2"
             >
               <X className="w-5 h-5" />
@@ -362,6 +379,7 @@ function ScanPreviewModalContent({
                   <button
                     key={mode}
                     type="button"
+                    aria-pressed={options.mode === mode}
                     onClick={() => setOptions(o => ({ ...o, mode }))}
                     className={clsx(
                       "py-2 px-3 text-xs font-semibold rounded-lg transition-all capitalize text-center",

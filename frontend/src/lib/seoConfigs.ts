@@ -22,7 +22,7 @@ const seoConfigs: Record<string, SeoConfig> = {
     title: 'Convert JPG to PDF Online | Free & Secure | KrocPDF',
     description: 'Convert your JPG images to PDF documents instantly. 100% secure, local in-browser conversion or blazing fast cloud servers.',
     h1: 'JPG to PDF',
-    subtitle: 'Secure, client-side direct uploads. Instant document compilation.',
+    subtitle: '100% local in-browser conversion. Your images stay on your device.',
     toolSchemaName: 'JPG to PDF Converter'
   },
   'png-to-pdf': {
@@ -36,7 +36,7 @@ const seoConfigs: Record<string, SeoConfig> = {
     title: 'Convert JPEG to PDF Online | Free & Secure | KrocPDF',
     description: 'Convert your JPEG photos to PDF documents instantly. High quality, no watermark.',
     h1: 'JPEG to PDF',
-    subtitle: 'High quality JPEG conversion. No limits, no watermarks.',
+    subtitle: 'High quality JPEG conversion on your device. No watermarks.',
     toolSchemaName: 'JPEG to PDF Converter'
   },
   'merge-pdf': {
@@ -48,9 +48,9 @@ const seoConfigs: Record<string, SeoConfig> = {
   },
   'compress-pdf': {
     title: 'Compress PDF Online | Free & Secure | KrocPDF',
-    description: 'Reduce PDF file size without losing quality. Secure cloud processing.',
+    description: 'Reduce PDF file size directly on your device with adjustable quality presets.',
     h1: 'Compress PDF',
-    subtitle: 'Reduce file sizes quickly with intelligent compression.',
+    subtitle: 'Compress PDFs quickly on your device with adjustable presets.',
     toolSchemaName: 'Compress PDF Tool'
   },
   'pdf-to-jpg': {

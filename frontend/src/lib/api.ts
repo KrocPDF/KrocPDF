@@ -2,7 +2,7 @@
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
 export const getApiUrl = () => API_BASE_URL;
 
-// Android APK download URL: points to external CDN/GitHub Releases if configured via env var,
-// or falls back to locally bundled static asset in public/downloads/KROC_APK.apk
+// Android APK download URL: hosted on GitHub Releases to avoid bloating the git repo and static server
 export const ANDROID_APK_DOWNLOAD_URL =
-  process.env.NEXT_PUBLIC_ANDROID_APK_URL || '/downloads/KROC_APK.apk';
+  process.env.NEXT_PUBLIC_ANDROID_APK_URL ||
+  'https://github.com/KrocPDF/KrocPDF/releases/download/v2.0.1/KROC_APK.apk';

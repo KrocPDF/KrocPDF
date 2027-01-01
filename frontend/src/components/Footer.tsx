@@ -8,7 +8,7 @@ export function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="border-t border-zinc-900 bg-zinc-950 text-zinc-400" role="contentinfo">
+    <footer className="border-t border-zinc-900 bg-zinc-950 text-zinc-300" role="contentinfo">
       <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-14">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
           {/* Column 1 — Product */}
@@ -28,21 +28,21 @@ export function Footer() {
                 <span className="text-zinc-400">PDF</span>
               </span>
             </Link>
-            <p className="text-xs text-zinc-500 leading-relaxed max-w-xs">
+            <p className="text-xs text-zinc-400 leading-relaxed max-w-xs">
               Privacy-first document conversion.
-              Every file converted safely on your own device — zero uploads, zero tracking.
+              Every file converted safely on your own device — no cookies, no file data collected.
             </p>
           </div>
 
           {/* Column 2 — Tools */}
           <div>
-            <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-3">Tools</h3>
+            <h3 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider mb-3">Tools</h3>
             <ul className="space-y-2">
               {activeTools.map((tool) => (
                 <li key={tool.slug}>
                   <Link
                     href={`/${tool.slug}`}
-                    className="text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
+                    className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
                   >
                     {tool.name}
                   </Link>
@@ -51,36 +51,44 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Column 3 — Features */}
+          {/* Column 3 — Privacy & Legal */}
           <div>
-            <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-3">Features</h3>
-            <ul className="space-y-2 text-xs text-zinc-500">
-              <li>100% Private On-Device</li>
-              <li>Secure Cloud Batch Option</li>
+            <h3 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider mb-3">Privacy &amp; Legal</h3>
+            <ul className="space-y-2 text-xs text-zinc-400">
+              <li>
+                <Link href="/privacy" className="hover:text-zinc-100 transition-colors">
+                  Privacy Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-zinc-100 transition-colors">
+                  Terms of Service
+                </Link>
+              </li>
+              <li>100% On-Device Default</li>
               <li>No File Watermarking</li>
-              <li>Zero Data Retention</li>
             </ul>
           </div>
 
           {/* Column 4 — Open Source */}
           <div>
-            <h3 className="text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-3">Community</h3>
+            <h3 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider mb-3">Community</h3>
             <ul className="space-y-2">
               <li>
                 <a
                   href="https://github.com/KrocPDF/KrocPDF/discussions"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-zinc-500 hover:text-zinc-200 transition-colors inline-flex items-center space-x-1.5"
+                  className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors inline-flex items-center space-x-1.5"
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
+                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Discussions</span>
                 </a>
               </li>
               <li>
                 <Link
                   href="/report-issue"
-                  className="text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
+                  className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
                 >
                   Report an Issue
                 </Link>
@@ -90,7 +98,7 @@ export function Footer() {
                   href="https://github.com/KrocPDF/KrocPDF/blob/main/CONTRIBUTING.md"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-zinc-500 hover:text-zinc-200 transition-colors"
+                  className="text-xs text-zinc-400 hover:text-zinc-100 transition-colors"
                 >
                   Contributing
                 </a>
@@ -100,16 +108,22 @@ export function Footer() {
         </div>
 
         {/* Bottom Bar */}
-        <div className="mt-10 pt-6 border-t border-zinc-900 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 space-y-2 sm:space-y-0">
+        <div className="mt-10 pt-6 border-t border-zinc-900 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-400 space-y-2 sm:space-y-0">
           <p>© {currentYear} KrocPDF. Open source software.</p>
           <div className="flex items-center space-x-4">
-            <span>Private On-Device Processing</span>
-            <span>•</span>
+            <Link href="/privacy" className="hover:text-zinc-200 transition-colors">
+              Privacy
+            </Link>
+            <span aria-hidden="true">•</span>
+            <Link href="/terms" className="hover:text-zinc-200 transition-colors">
+              Terms
+            </Link>
+            <span aria-hidden="true">•</span>
             <a
               href="https://github.com/KrocPDF/KrocPDF/blob/main/LICENSE"
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-zinc-300 transition-colors"
+              className="hover:text-zinc-200 transition-colors"
             >
               MIT License
             </a>
