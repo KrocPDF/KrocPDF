@@ -456,7 +456,8 @@ body {
 }
 
 .mobile-menu-enter.open {
-  max-height: 480px;
+  max-height: calc(100dvh - 4rem);
+  overflow-y: auto;
   opacity: 1;
 }
 

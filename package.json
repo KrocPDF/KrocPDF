@@ -28,5 +28,8 @@
     "privacy-first"
   ],
   "author": "KrocPDF Team",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
 }
