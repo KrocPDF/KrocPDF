@@ -1,5 +1,21 @@
 import type { NextConfig } from "next";
 
+function getConfiguredApiOrigin(): string {
+  const raw = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (!raw) return "http://localhost:3001";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {
+    // Fall back to default local API origin when env var is malformed
+  }
+  return "http://localhost:3001";
+}
+
+const apiOrigin = getConfiguredApiOrigin();
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -17,7 +33,7 @@ const securityHeaders = [
       "img-src 'self' blob: data:",
       "media-src 'self' blob:",
       "worker-src 'self' blob:",
-      "connect-src 'self' blob: https://vitals.vercel-insights.com http://localhost:3001 https://*.onrender.com",
+      `connect-src 'self' blob: https://vitals.vercel-insights.com ${apiOrigin} http://localhost:9000 https://*.r2.cloudflarestorage.com`,
       "frame-ancestors 'none'",
     ].join("; "),
   },

@@ -45,7 +45,7 @@ export function PrivacyTimer({
         <div>
           <p className="font-medium text-sm text-zinc-200">Privacy Guaranteed</p>
           <p className="text-xs text-zinc-400">
-            Files auto-delete in <span className="font-mono font-bold text-zinc-200">{formatTime(timeLeft)}</span>
+            Auto-expires within 24 hours · Session timer <span className="font-mono font-bold text-zinc-200">{formatTime(timeLeft)}</span>
           </p>
         </div>
       </div>

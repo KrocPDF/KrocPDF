@@ -54,7 +54,8 @@ describe('POST /api/report-issue', () => {
           message: 'Testing rate limiting behavior.',
         }),
       });
-      await POST(req);
+      const res = await POST(req);
+      expect(res.status).toBe(503);
     }
 
     const blockedReq = new Request('http://localhost:3000/api/report-issue', {

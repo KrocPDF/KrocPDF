@@ -102,7 +102,7 @@ export const toolCards: ToolCardConfig[] = [
   {
     slug: 'compress-pdf',
     name: 'Compress PDF',
-    shortDescription: 'Reduce PDF file size without losing quality.',
+    shortDescription: 'Reduce PDF file size with adjustable quality presets.',
     iconId: 'minimize',
     accentFrom: '#f4f4f5',
     accentTo: '#a1a1aa',

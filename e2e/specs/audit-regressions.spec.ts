@@ -1,4 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const { PDFDocument } = require('../../frontend/node_modules/pdf-lib') as typeof import('pdf-lib');
 
 test.describe('Audit Regression Suite (Milestone 7)', () => {
   test('12 MP (4032x3024) photo converts 100% locally without cloud requests', async ({ page }) => {
@@ -89,11 +93,49 @@ test.describe('Audit Regression Suite (Milestone 7)', () => {
     const href = await downloadLink.getAttribute('href');
     expect(href).toBeTruthy();
 
-    const pdfBytesLen = await page.evaluate(async (blobUrl) => {
+    const { pdfBase64, pdfBytesLen } = await page.evaluate(async (blobUrl) => {
       const res = await fetch(blobUrl);
-      const buf = await res.arrayBuffer();
-      return buf.byteLength;
+      const buf = new Uint8Array(await res.arrayBuffer());
+
+      // Extract the embedded JPEG stream (FFD8..FFD9) and verify blue pixels render
+      let start = -1;
+      let end = -1;
+      for (let i = 0; i < buf.length - 1; i++) {
+        if (start === -1 && buf[i] === 0xff && buf[i + 1] === 0xd8) start = i;
+        if (start !== -1 && buf[i] === 0xff && buf[i + 1] === 0xd9) end = i + 2;
+      }
+      if (start === -1 || end === -1) {
+        throw new Error('No embedded JPEG image found in WebP-converted PDF');
+      }
+      const jpgBlob = new Blob([buf.slice(start, end)], { type: 'image/jpeg' });
+      const imgUrl = URL.createObjectURL(jpgBlob);
+      try {
+        const img = new Image();
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Failed to decode embedded JPEG'));
+          img.src = imgUrl;
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D unavailable');
+        ctx.drawImage(img, 0, 0);
+        const pixel = ctx.getImageData(Math.floor(img.width / 2), Math.floor(img.height / 2), 1, 1).data;
+        if (pixel[2] <= 150 || pixel[0] >= 100) {
+          throw new Error(`Expected blue WebP pixels in PDF, got rgb(${pixel[0]},${pixel[1]},${pixel[2]})`);
+        }
+      } finally {
+        URL.revokeObjectURL(imgUrl);
+      }
+      let binary = '';
+      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+      return { pdfBase64: btoa(binary), pdfBytesLen: buf.byteLength };
     }, href as string);
+
+    const parsedPdf = await PDFDocument.load(Buffer.from(pdfBase64, 'base64'));
+    expect(parsedPdf.getPageCount()).toBe(1);
 
     // Must not be a 583-byte empty PDF
     expect(pdfBytesLen).toBeGreaterThan(1000);

@@ -18,19 +18,19 @@ export function useConversion() {
     }
   }, []);
 
-  const triggerJobAndListen = async (jobId: string) => {
+  const triggerJobAndListen = async (targetJobId: string): Promise<void> => {
     try {
       setStatus('PROCESSING');
       setProgress(0);
       setMessage('Triggering conversion worker...');
-      setJobId(jobId);
+      setJobId(targetJobId);
 
       let res: Response | null = null;
       let startAttempts = 0;
       while (startAttempts < 4) {
         startAttempts++;
         try {
-          res = await fetch(`${API_BASE_URL}/api/v1/conversions/${jobId}/start`, {
+          res = await fetch(`${API_BASE_URL}/api/v1/conversions/${targetJobId}/start`, {
             method: 'POST',
           });
           if (res.ok) break;
@@ -44,46 +44,50 @@ export function useConversion() {
         throw new Error('Failed to start conversion job. Please verify backend is live.');
       }
 
-      // Clean up any existing connection
       cleanupSSE();
 
-      // Initiate SSE connection
-      const es = new EventSource(`${API_BASE_URL}/api/v1/conversions/${jobId}/events`);
-      eventSourceRef.current = es;
+      await new Promise<void>((resolve, reject) => {
+        const es = new EventSource(`${API_BASE_URL}/api/v1/conversions/${targetJobId}/events`);
+        eventSourceRef.current = es;
 
-      es.addEventListener('status', (e) => {
-        const data = JSON.parse(e.data);
-        setProgress(data.progress);
-        setMessage(data.message);
-      });
+        es.addEventListener('status', (e) => {
+          const data = JSON.parse(e.data);
+          setProgress(data.progress);
+          setMessage(data.message);
+        });
 
-      es.addEventListener('complete', (e) => {
-        const data = JSON.parse(e.data);
-        setProgress(100);
-        setMessage('Conversion complete!');
-        setDownloadUrl(data.downloadUrl || data.data?.downloadUrl);
-        setStatus('READY');
-        cleanupSSE();
-      });
+        es.addEventListener('complete', (e) => {
+          const data = JSON.parse(e.data);
+          setProgress(100);
+          setMessage('Conversion complete!');
+          setDownloadUrl(data.downloadUrl || data.data?.downloadUrl);
+          setStatus('READY');
+          cleanupSSE();
+          resolve();
+        });
 
-      es.addEventListener('error', (e: Event) => {
-        // Sometimes the backend sends an explicit error event payload, otherwise it's a generic connection error
-        let errorMsg = 'Connection to server lost or job failed.';
-        try {
-          if ('data' in e && typeof (e as MessageEvent).data === 'string') {
-            const data = JSON.parse((e as MessageEvent).data);
-            errorMsg = data.message || errorMsg;
+        es.addEventListener('error', (e: Event) => {
+          let errorMsg = 'Connection to server lost or job failed.';
+          try {
+            if ('data' in e && typeof (e as MessageEvent).data === 'string') {
+              const data = JSON.parse((e as MessageEvent).data);
+              errorMsg = data.message || errorMsg;
+            }
+          } catch {
+            // Keep generic fallback error message
           }
-        } catch { }
 
-        setMessage(errorMsg);
-        setStatus('ERROR');
-        cleanupSSE();
+          setMessage(errorMsg);
+          setStatus('ERROR');
+          cleanupSSE();
+          reject(new Error(errorMsg));
+        });
       });
-
     } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : 'An unknown error occurred';
       setStatus('ERROR');
-      setMessage(err instanceof Error ? err.message : 'An unknown error occurred');
+      setMessage(errorMsg);
+      throw err instanceof Error ? err : new Error(errorMsg);
     }
   };
 
@@ -99,6 +103,6 @@ export function useConversion() {
     jobId,
     setJobId,
     triggerJobAndListen,
-    cleanupSSE
+    cleanupSSE,
   };
 }

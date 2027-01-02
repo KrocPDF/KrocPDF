@@ -34,7 +34,27 @@ import clsx from 'clsx';
 
 interface ImageFile extends PreviewImageItem {
   rawPreviewUrl: string;
+  mimeType: string;
   isEnhanced?: boolean;
+}
+
+function getCanonicalMimeType(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return 'application/octet-stream';
+}
+
+function revokeImageUrls(items: ImageFile[]): void {
+  items.forEach((img) => {
+    URL.revokeObjectURL(img.previewUrl);
+    if (img.rawPreviewUrl !== img.previewUrl) {
+      URL.revokeObjectURL(img.rawPreviewUrl);
+    }
+  });
 }
 
 function formatBytes(bytes: number): string {
@@ -141,12 +161,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
   // Revoke object URLs strictly on component unmount (never on batch addition)
   useEffect(() => {
     return () => {
-      imagesRef.current.forEach((img) => {
-        URL.revokeObjectURL(img.previewUrl);
-        if (img.rawPreviewUrl !== img.previewUrl) {
-          URL.revokeObjectURL(img.rawPreviewUrl);
-        }
-      });
+      revokeImageUrls(imagesRef.current);
       cleanupSSE();
     };
   }, [cleanupSSE]);
@@ -196,8 +211,8 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
 
       const validFiles: File[] = [];
       for (const f of candidateFiles) {
-        const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-        if (isPdf) {
+        const mimeType = getCanonicalMimeType(f);
+        if (mimeType === 'application/pdf') {
           if (await validatePdfBinary(f)) {
             validFiles.push(f);
           } else {
@@ -223,11 +238,15 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
 
       if (validFiles.length === 0) return;
 
-      const newImages: ImageFile[] = validFiles.map((file) => {
+      const isSingleFileTool = tool === 'compress-pdf' || tool === 'pdf-to-jpg';
+      const filesToRetain = isSingleFileTool ? [validFiles[0]] : validFiles;
+
+      const newImages: ImageFile[] = filesToRetain.map((file) => {
         const url = URL.createObjectURL(file);
         return {
           id: crypto.randomUUID(),
           file,
+          mimeType: getCanonicalMimeType(file),
           previewUrl: url,
           rawPreviewUrl: url,
           isEnhanced: false,
@@ -235,19 +254,14 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
       });
 
       setImages((prev) => {
-        if (tool === 'compress-pdf' || tool === 'pdf-to-jpg') {
-          prev.forEach((old) => {
-            URL.revokeObjectURL(old.previewUrl);
-            if (old.rawPreviewUrl !== old.previewUrl) {
-              URL.revokeObjectURL(old.rawPreviewUrl);
-            }
-          });
-          return [newImages[0]];
+        if (isSingleFileTool) {
+          revokeImageUrls(prev);
+          return newImages;
         }
         return [...prev, ...newImages];
       });
 
-      track('file_added', { tool, count: validFiles.length });
+      track('file_added', { tool, count: filesToRetain.length });
     },
     [isAcceptedType, isPdfOnlyTool, setMessage, setStatus, status, tool],
   );
@@ -387,9 +401,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
           url = res.url;
           setCompressedSizeBytes(res.sizeBytes);
         } else {
-          const hasPdf = images.some(
-            (img) => img.file.type === 'application/pdf' || img.file.name.toLowerCase().endsWith('.pdf'),
-          );
+          const hasPdf = images.some((img) => img.mimeType === 'application/pdf');
           if (hasPdf) {
             url = await mergePdfsLocally(
               images.map((img) => img.file),
@@ -411,9 +423,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
       }
 
       setMessage('Requesting upload URLs...');
-      const hasAnyPdf = images.some(
-        (img) => img.file.type === 'application/pdf' || img.file.name.toLowerCase().endsWith('.pdf'),
-      );
+      const hasAnyPdf = images.some((img) => img.mimeType === 'application/pdf');
 
       const jobType =
         tool === 'compress-pdf'
@@ -427,15 +437,11 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
       const payload = {
         jobType,
         settings,
-        files: images.map((img) => {
-          const isPdf =
-            img.file.type === 'application/pdf' || img.file.name.toLowerCase().endsWith('.pdf');
-          return {
-            fileName: img.file.name,
-            mimeType: isPdf ? 'application/pdf' : img.file.type || 'image/jpeg',
-            sizeBytes: img.file.size,
-          };
-        }),
+        files: images.map((img) => ({
+          fileName: img.file.name,
+          mimeType: img.mimeType,
+          sizeBytes: img.file.size,
+        })),
       };
 
       const res = await fetchWithColdStartRetry(
@@ -561,14 +567,16 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                       {compressedSizeBytes !== null ? formatBytes(compressedSizeBytes) : 'Optimized'}
                     </div>
                   </div>
-                  {compressedSizeBytes !== null && compressionSavedBytes > 0 ? (
-                    <div className="px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-100 font-extrabold text-xs">
-                      -{Math.max(1, Math.round((compressionSavedBytes / totalInputBytes) * 100))}%
-                    </div>
-                  ) : (
-                    <div className="px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 font-semibold text-xs">
-                      Already compact
-                    </div>
+                  {compressedSizeBytes !== null && totalInputBytes > 0 && (
+                    compressionSavedBytes > 0 ? (
+                      <div className="px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-100 font-extrabold text-xs">
+                        -{Math.max(1, Math.round((compressionSavedBytes / totalInputBytes) * 100))}%
+                      </div>
+                    ) : (
+                      <div className="px-2.5 py-1 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-300 font-semibold text-xs">
+                        Already compact
+                      </div>
+                    )
                   )}
                 </div>
               )}
@@ -578,6 +586,8 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                   <a
                     href={downloadUrl}
                     download={getDownloadFilename(tool, images)}
+                    target={downloadUrl.startsWith('blob:') ? undefined : '_blank'}
+                    rel={downloadUrl.startsWith('blob:') ? undefined : 'noreferrer'}
                     onClick={() => track('download_clicked', { tool })}
                     className="inline-flex items-center px-6 py-3 bg-zinc-100 text-zinc-950 font-semibold rounded-lg hover:bg-white transition shadow-lg shadow-black/20 focus:outline-none focus:ring-2 focus:ring-white"
                   >
@@ -587,12 +597,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                 <button
                   type="button"
                   onClick={() => {
-                    images.forEach((img) => {
-                      URL.revokeObjectURL(img.previewUrl);
-                      if (img.rawPreviewUrl !== img.previewUrl) {
-                        URL.revokeObjectURL(img.rawPreviewUrl);
-                      }
-                    });
+                    revokeImageUrls(images);
                     if (downloadUrl && downloadUrl.startsWith('blob:')) {
                       URL.revokeObjectURL(downloadUrl);
                     }
@@ -619,6 +624,12 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
             <PrivacyTimer
               jobId={jobId}
               onDelete={() => {
+                revokeImageUrls(images);
+                if (downloadUrl && downloadUrl.startsWith('blob:')) {
+                  URL.revokeObjectURL(downloadUrl);
+                }
+                setDownloadUrl(null);
+                setCompressedSizeBytes(null);
                 setStatus('IDLE');
                 setImages([]);
                 setMessage('Files successfully deleted from server.');
@@ -788,7 +799,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                                   </button>
                                 </div>
 
-                                {img.file.type === 'application/pdf' ? (
+                                {img.mimeType === 'application/pdf' ? (
                                   <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-900 p-2">
                                     <FileText className="w-10 h-10 text-zinc-300 mb-1" aria-hidden="true" />
                                     <span className="text-[10px] text-zinc-300 font-medium text-center truncate w-full">
@@ -805,7 +816,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                                 )}
 
                                 <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition flex flex-col items-center justify-center p-2 gap-2">
-                                  {img.file.type !== 'application/pdf' && (
+                                  {img.mimeType !== 'application/pdf' && (
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -899,7 +910,7 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                         className="mt-0.5 accent-zinc-100"
                       />
                       <span>
-                        Upload selected files to KrocPDF servers for conversion. Files are automatically purged within 1 hour.
+                        Upload selected files to KrocPDF servers for conversion. Files are automatically purged within 24 hours (or immediately via Delete Now).
                       </span>
                     </label>
                   )}
@@ -975,6 +986,9 @@ export function ConverterWidget({ tool = 'unified' }: { tool?: string }) {
                         );
                       })}
                     </div>
+                    <p className="text-[11px] leading-snug text-zinc-400">
+                      Re-encodes heavy image pages per preset; selectable text on compressed pages may be rasterized.
+                    </p>
                   </div>
                 ) : tool === 'pdf-to-jpg' ? (
                   <div className="space-y-4">

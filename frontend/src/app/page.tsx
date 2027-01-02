@@ -21,6 +21,10 @@ import { setPendingDroppedFiles } from '@/lib/droppedFilesStore';
 import { InteractiveGridCanvas } from '@/components/InteractiveGridCanvas';
 import { FeatureTiles } from '@/components/FeatureTiles';
 import { KrocCrunchDemo } from '@/components/KrocCrunchDemo';
+import { DualEngineSimulator } from '@/components/landing/DualEngineSimulator';
+import { BenchmarkTelemetryConsole } from '@/components/landing/BenchmarkTelemetryConsole';
+import { PrivacyWireInspector } from '@/components/landing/PrivacyWireInspector';
+import { FaqAndLaunchpad } from '@/components/landing/FaqAndLaunchpad';
 
 const iconMap: Record<ToolCardConfig['iconId'], React.ElementType> = {
   'image': Image,
@@ -34,6 +38,7 @@ const iconMap: Record<ToolCardConfig['iconId'], React.ElementType> = {
 export default function HomePage() {
   const router = useRouter();
   const [dragActive, setDragActive] = useState(false);
+  const [mixedFilesNotice, setMixedFilesNotice] = useState<string | null>(null);
   const [notifyEmail, setNotifyEmail] = useState('');
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
   const [notifySubmitted, setNotifySubmitted] = useState<Set<string>>(new Set());
@@ -51,9 +56,19 @@ export default function HomePage() {
 
     if (files.length === 0) return;
 
+    const hasPdf = files.some(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+    const hasImages = files.some(f => f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf'));
+
+    if (hasPdf && hasImages) {
+      setMixedFilesNotice(
+        'Mixed selection detected: please drop either PDFs or images separately so no files are lost.'
+      );
+      return;
+    }
+
+    setMixedFilesNotice(null);
     setPendingDroppedFiles(files);
 
-    const hasPdf = files.some(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
     if (hasPdf) {
       router.push('/merge-pdf');
       return;
@@ -175,6 +190,12 @@ export default function HomePage() {
                   <ArrowRight className="w-5 h-5 ml-2" aria-hidden="true" />
                 </Link>
               </div>
+
+              {mixedFilesNotice && (
+                <p role="alert" className="text-xs sm:text-sm text-amber-300 bg-amber-950/40 border border-amber-800/60 px-4 py-2 rounded-xl">
+                  {mixedFilesNotice}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -236,6 +257,34 @@ export default function HomePage() {
         <div className="w-full">
           <KrocCrunchDemo />
         </div>
+      </section>
+
+      {/* ============================================
+          Dual-Engine Interactive Simulator
+          ============================================ */}
+      <section className="py-20 sm:py-28 px-4 sm:px-8 lg:px-12 xl:px-16 border-t border-zinc-900/80 relative">
+        <DualEngineSimulator />
+      </section>
+
+      {/* ============================================
+          Live Benchmark & Developer Telemetry Console
+          ============================================ */}
+      <section className="py-20 sm:py-28 px-4 sm:px-8 lg:px-12 xl:px-16 border-t border-zinc-900/80 relative">
+        <BenchmarkTelemetryConsole />
+      </section>
+
+      {/* ============================================
+          Zero-Knowledge Privacy Wire Inspector
+          ============================================ */}
+      <section className="py-20 sm:py-28 px-4 sm:px-8 lg:px-12 xl:px-16 border-t border-zinc-900/80 relative">
+        <PrivacyWireInspector />
+      </section>
+
+      {/* ============================================
+          Matrix FAQ & Cinematic Launchpad Banner
+          ============================================ */}
+      <section className="py-20 sm:py-28 px-4 sm:px-8 lg:px-12 xl:px-16 border-t border-zinc-900/80 relative">
+        <FaqAndLaunchpad />
       </section>
     </div>
   );

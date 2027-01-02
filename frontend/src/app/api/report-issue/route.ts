@@ -31,11 +31,18 @@ function getClientIp(req: Request): string {
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
-  const timestamps = (rateLimitStore.get(ip) || []).filter(
-    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
-  );
+  // Prune expired entries across all clients so inactive IPs do not accumulate indefinitely
+  for (const [key, entries] of rateLimitStore.entries()) {
+    const active = entries.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+    if (active.length === 0) {
+      rateLimitStore.delete(key);
+    } else {
+      rateLimitStore.set(key, active);
+    }
+  }
+
+  const timestamps = rateLimitStore.get(ip) || [];
   if (timestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
-    rateLimitStore.set(ip, timestamps);
     return true;
   }
   timestamps.push(now);
@@ -57,7 +64,7 @@ export async function POST(req: Request) {
     const { email, category, subject, message, environment } = body;
 
     const cleanEmail = typeof email === 'string' ? email.trim() : '';
-    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail) || cleanEmail.length > 254) {
+    if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_REGEX.test(cleanEmail)) {
       return NextResponse.json(
         { error: 'A valid reply email address is required.' },
         { status: 400 },

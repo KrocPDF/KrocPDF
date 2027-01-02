@@ -27,6 +27,68 @@ const getScaleFromMargins = (margins: string): number => {
   }
 };
 
+function getCanonicalImageMime(file: File): string {
+  if (file.type) return file.type;
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return '';
+}
+
+/**
+ * Reads EXIF Orientation tag (0x0112) from a JPEG byte buffer.
+ * Returns 1 when EXIF or orientation tag is absent.
+ */
+function getJpegExifOrientation(bytes: Uint8Array): number {
+  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
+  let offset = 2;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  while (offset + 4 < bytes.length) {
+    const marker = view.getUint16(offset, false);
+    offset += 2;
+
+    if (marker === 0xffe1) {
+      // APP1 Exif header: "Exif\0\0"
+      if (offset + 8 >= bytes.length) return 1;
+      const segLen = view.getUint16(offset, false);
+      if (
+        bytes[offset + 2] === 0x45 &&
+        bytes[offset + 3] === 0x78 &&
+        bytes[offset + 4] === 0x69 &&
+        bytes[offset + 5] === 0x66
+      ) {
+        const tiffStart = offset + 8;
+        if (tiffStart + 8 > bytes.length) return 1;
+        const littleEndian = view.getUint16(tiffStart, false) === 0x4949;
+        const ifdOffset = view.getUint32(tiffStart + 4, littleEndian);
+        const dirStart = tiffStart + ifdOffset;
+        if (dirStart + 2 > bytes.length) return 1;
+        const entries = view.getUint16(dirStart, littleEndian);
+        for (let i = 0; i < entries; i++) {
+          const entryOffset = dirStart + 2 + i * 12;
+          if (entryOffset + 12 > bytes.length) break;
+          const tag = view.getUint16(entryOffset, littleEndian);
+          if (tag === 0x0112) {
+            return view.getUint16(entryOffset + 8, littleEndian);
+          }
+        }
+      }
+      offset += segLen;
+    } else if ((marker & 0xff00) !== 0xff00) {
+      break;
+    } else if (marker === 0xffda || marker === 0xffd9) {
+      break;
+    } else {
+      if (offset + 2 > bytes.length) break;
+      const segLen = view.getUint16(offset, false);
+      offset += segLen;
+    }
+  }
+  return 1;
+}
+
 function isEncryptedPdfError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const msg = err.message.toLowerCase();
@@ -96,18 +158,27 @@ export async function generateLocalPdf(
 
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
+    const mime = getCanonicalImageMime(file);
     const specificOptions = settings.perImageOptions?.[file.name];
     const shouldEnhance = Boolean(specificOptions || settings.documentScannerMode);
 
     let bytes: Uint8Array;
     let outputMime: 'image/jpeg' | 'image/png';
 
-    if (!shouldEnhance && file.type === 'image/jpeg') {
-      // Passthrough original JPEG bytes directly to avoid quality loss or 3x re-encoding bloat.
-      // JPEGs have no alpha channel so transparency flattening does not apply.
-      bytes = new Uint8Array(await file.arrayBuffer());
+    let canPassthroughJpeg = false;
+    let rawJpegBytes: Uint8Array | null = null;
+
+    if (!shouldEnhance && mime === 'image/jpeg') {
+      rawJpegBytes = new Uint8Array(await file.arrayBuffer());
+      // Only passthrough raw JPEG bytes when EXIF orientation is absent or normal (1);
+      // rotated phone photos route through canvas so browser EXIF orientation is baked upright.
+      canPassthroughJpeg = getJpegExifOrientation(rawJpegBytes) === 1;
+    }
+
+    if (canPassthroughJpeg && rawJpegBytes) {
+      bytes = rawJpegBytes;
       outputMime = 'image/jpeg';
-    } else if (!shouldEnhance && file.type === 'image/png' && settings.transparencyMode === 'keep_transparent') {
+    } else if (!shouldEnhance && mime === 'image/png' && settings.transparencyMode === 'keep_transparent') {
       // Direct passthrough for transparent PNGs to avoid canvas pre-multiplied alpha artifacts.
       bytes = new Uint8Array(await file.arrayBuffer());
       outputMime = 'image/png';
@@ -136,10 +207,17 @@ export async function generateLocalPdf(
             }
           }
         } else {
-          const bgFill = settings.transparencyMode === 'flatten_black' ? '#000000' : '#FFFFFF';
+          const preserveAlpha =
+            settings.transparencyMode === 'keep_transparent' &&
+            (mime === 'image/png' || mime === 'image/webp');
+          const bgFill = preserveAlpha
+            ? undefined
+            : settings.transparencyMode === 'flatten_black'
+              ? '#000000'
+              : '#FFFFFF';
           const canvas = renderToConstrainedCanvas(htmlImage, maxCanvasDimension, bgFill);
           const exportMime: 'image/jpeg' | 'image/png' =
-            file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+            mime === 'image/png' || preserveAlpha ? 'image/png' : 'image/jpeg';
 
           try {
             const blob = await new Promise<Blob | null>((resolve) => {
@@ -298,13 +376,18 @@ export async function compressPdfLocally(
   // 2. Resample & re-encode page content via PDF.js + JPEG at the selected preset
   const preset = COMPRESSION_PRESETS[level] || COMPRESSION_PRESETS.MEDIUM;
   let resampledBytes: Uint8Array | null = null;
+  let loadingTask: { promise: Promise<unknown>; destroy: () => Promise<void> } | null = null;
 
   try {
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
-    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer.slice(0) });
-    const pdf = await loadingTask.promise;
+    const task = pdfjsLib.getDocument({
+      data: arrayBuffer.slice(0),
+      wasmUrl: '/pdfjs-wasm/',
+    });
+    loadingTask = task;
+    const pdf = await task.promise;
     const outDoc = await PDFDocument.create();
     const numPages = pdf.numPages;
 
@@ -360,6 +443,8 @@ export async function compressPdfLocally(
     }
     // Fall back to structural compression if rasterization fails
     resampledBytes = null;
+  } finally {
+    await loadingTask?.destroy().catch(() => undefined);
   }
 
   onProgress(95);
@@ -395,62 +480,70 @@ export async function convertPdfToJpgLocally(
   const { zipSync } = await import('fflate');
 
   const arrayBuffer = await file.arrayBuffer();
-  let pdf;
+  const loadingTask = pdfjsLib.getDocument({
+    data: arrayBuffer,
+    wasmUrl: '/pdfjs-wasm/',
+  });
+
   try {
-    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
-    pdf = await loadingTask.promise;
-  } catch (err: unknown) {
-    if (isEncryptedPdfError(err)) {
-      throw new Error(`"${file.name}" is password-protected or encrypted. Please unlock it before converting.`);
+    let pdf;
+    try {
+      pdf = await loadingTask.promise;
+    } catch (err: unknown) {
+      if (isEncryptedPdfError(err)) {
+        throw new Error(`"${file.name}" is password-protected or encrypted. Please unlock it before converting.`);
+      }
+      throw err;
     }
-    throw err;
+
+    const numPages = pdf.numPages;
+    const quality = (settings.imageQuality || 80) / 100;
+    const scale = (settings.dpi || 150) / 72;
+
+    const filesToZip: Record<string, Uint8Array> = {};
+
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Cannot get 2D context');
+
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({
+        canvas,
+        canvasContext: ctx,
+        viewport,
+      }).promise;
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob(resolve, 'image/jpeg', quality);
+      });
+
+      if (!blob) throw new Error('Canvas toBlob failed');
+      const imgBuffer = await blob.arrayBuffer();
+      filesToZip[`page_${pageNum}.jpg`] = new Uint8Array(imgBuffer);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.width = 0;
+      canvas.height = 0;
+      page.cleanup();
+
+      await new Promise((r) => setTimeout(r, 10));
+      onProgress(Math.round((pageNum / numPages) * 90));
+    }
+
+    const zipped = zipSync(filesToZip, { level: 0 });
+    onProgress(100);
+
+    const zipBlob = new Blob([zipped], { type: 'application/zip' });
+    return URL.createObjectURL(zipBlob);
+  } finally {
+    await loadingTask.destroy().catch(() => undefined);
   }
-
-  const numPages = pdf.numPages;
-  const quality = (settings.imageQuality || 80) / 100;
-  const scale = (settings.dpi || 150) / 72;
-
-  const filesToZip: Record<string, Uint8Array> = {};
-
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const viewport = page.getViewport({ scale });
-
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Cannot get 2D context');
-
-    canvas.height = viewport.height;
-    canvas.width = viewport.width;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    await page.render({
-      canvas,
-      canvasContext: ctx,
-      viewport,
-    }).promise;
-
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, 'image/jpeg', quality);
-    });
-
-    if (!blob) throw new Error('Canvas toBlob failed');
-    const imgBuffer = await blob.arrayBuffer();
-    filesToZip[`page_${pageNum}.jpg`] = new Uint8Array(imgBuffer);
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    canvas.width = 0;
-    canvas.height = 0;
-    page.cleanup();
-
-    await new Promise((r) => setTimeout(r, 10));
-    onProgress(Math.round((pageNum / numPages) * 90));
-  }
-
-  const zipped = zipSync(filesToZip, { level: 0 });
-  onProgress(100);
-
-  const zipBlob = new Blob([zipped], { type: 'application/zip' });
-  return URL.createObjectURL(zipBlob);
 }

@@ -25,11 +25,20 @@ export const metadata: Metadata = {
     description: "Convert images to PDF, merge, compress, and extract PDF pages directly in your browser. Files stay on your device.",
     type: "website",
     siteName: "KrocPDF",
+    images: [
+      {
+        url: "/icon.png",
+        width: 512,
+        height: 512,
+        alt: "KrocPDF",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "KrocPDF — Private On-Device Document Conversion",
     description: "Convert images to PDF, merge, compress, and extract PDF pages directly in your browser.",
+    images: ["/icon.png"],
   },
   icons: {
     icon: [

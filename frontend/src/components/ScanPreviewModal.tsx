@@ -75,9 +75,12 @@ function ScanPreviewModalContent({
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      dialogRef.current?.focus();
-    }
+    if (!isOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+    return () => {
+      previouslyFocused?.focus();
+    };
   }, [isOpen]);
 
   const [options, setOptions] = useState<FilterOptions>(
@@ -200,7 +203,7 @@ function ScanPreviewModalContent({
     };
   }, [isDragging, handleSliderMove]);
 
-  // Keyboard navigation for Prev/Next page
+  // Keyboard navigation for Prev/Next page, Escape close, and Tab focus trapping
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -210,6 +213,22 @@ function ScanPreviewModalContent({
         selectPage(activeIndex + 1);
       } else if (e.key === 'Escape') {
         onClose();
+      } else if (e.key === 'Tab' && dialogRef.current) {
+        const focusable = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);

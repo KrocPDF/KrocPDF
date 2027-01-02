@@ -32,9 +32,9 @@ export default function PrivacyPage() {
 
         <div className="p-5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
           <Clock className="w-5 h-5 text-zinc-200" aria-hidden="true" />
-          <h2 className="font-semibold text-zinc-100 text-base">Opt-In Server Mode (1-Hour Purge)</h2>
+          <h2 className="font-semibold text-zinc-100 text-base">Opt-In Server Mode (24h Purge)</h2>
           <p className="text-xs text-zinc-400 leading-relaxed">
-            Server processing never runs automatically. Only if you explicitly select server upload and confirm consent are files transferred, and they are purged within 1 hour.
+            Server processing never runs automatically. Only if you explicitly select server upload and confirm consent are files transferred, and they are purged within 24 hours (or immediately via Delete Now).
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export default function PrivacyPage() {
 
         <h2 className="text-xl font-bold text-zinc-100">2. Optional Server Processing</h2>
         <p>
-          If you explicitly choose &ldquo;Upload to server&rdquo; and check the upload confirmation box, your files are transmitted over TLS to temporary object storage and automatically deleted within 1 hour (or immediately if you click the delete button in the UI).
+          If you explicitly choose &ldquo;Upload to server&rdquo; and check the upload confirmation box, your files are transmitted over TLS to temporary object storage and automatically purged within 24 hours via bucket lifecycle policies (or immediately if you click the Delete Now button in the UI).
         </p>
 
         <h2 className="text-xl font-bold text-zinc-100">3. Contact</h2>
